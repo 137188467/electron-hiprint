@@ -1,0 +1,332 @@
+/* =========================================================
+   HiPrint 在线模板设计器 —— FastReport 风格界面样式
+   仅负责外层 chrome（标题栏/菜单/工具栏/分栏/状态栏/模态）
+   画布内部的 hiprint 元素样式由插件运行时注入 + print-lock.css 提供
+   ========================================================= */
+:root {
+  --brand: #2b6cb0;
+  --brand-dk: #1f4e79;
+  --chrome: #f3f4f6;
+  --chrome-2: #e7e9ec;
+  --line: #d3d7dc;
+  --line-soft: #e3e6ea;
+  --text: #2b2f36;
+  --muted: #6b7280;
+  --ok: #1f9d55;
+  --warn: #d97706;
+  --err: #d64545;
+  --canvas-bg: #8a929c;
+  --tb-h: 40px;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--chrome);
+  overflow: hidden;
+  user-select: none;
+}
+
+#app { display: flex; flex-direction: column; height: 100%; }
+
+button { font-family: inherit; color: inherit; cursor: pointer; }
+input, textarea, select { font-family: inherit; font-size: 13px; color: var(--text); }
+
+/* ---------- 标题栏 ---------- */
+.titlebar {
+  height: 44px; flex: 0 0 44px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px;
+  background: linear-gradient(180deg, #3576b8 0%, var(--brand-dk) 100%);
+  color: #fff;
+}
+.brand { display: flex; align-items: center; gap: 9px; }
+.logo {
+  display: grid; place-items: center; width: 26px; height: 26px;
+  background: #fff; color: var(--brand-dk); font-weight: 800;
+  border-radius: 5px; font-size: 13px; letter-spacing: -.5px;
+}
+.brand-name { font-size: 14px; font-weight: 600; }
+.titlebar-right { display: flex; align-items: center; gap: 12px; }
+.host-field { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: .95; }
+.host-field input {
+  width: 220px; padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255,255,255,.35);
+  background: rgba(255,255,255,.14); color: #fff; outline: none;
+}
+.host-field input::placeholder { color: rgba(255,255,255,.6); }
+.host-field input:focus { background: rgba(255,255,255,.24); border-color: #fff; }
+.mini-btn {
+  padding: 4px 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,.4);
+  background: rgba(255,255,255,.16); color: #fff; font-size: 12px;
+}
+.mini-btn:hover { background: rgba(255,255,255,.3); }
+
+.conn-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.2);
+}
+.conn-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e0; }
+.conn-pill.online .dot { background: #48d597; box-shadow: 0 0 6px #48d597; }
+.conn-pill.offline .dot { background: #f6ad55; }
+
+/* ---------- 菜单栏 ---------- */
+.menubar {
+  flex: 0 0 28px; display: flex; align-items: stretch;
+  background: var(--chrome-2); border-bottom: 1px solid var(--line);
+  padding: 0 4px; position: relative; z-index: 40;
+}
+.menu { position: relative; padding: 5px 12px; font-size: 13px; cursor: default; border-radius: 3px; }
+.menu:hover, .menu.open { background: #dbe6f2; color: var(--brand-dk); }
+.menu-drop {
+  display: none; position: absolute; top: 100%; left: 0; min-width: 190px;
+  background: #fff; border: 1px solid var(--line); border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 4px; z-index: 50;
+}
+.menu.open .menu-drop { display: block; }
+.menu-drop button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: 100%; padding: 6px 10px; border: 0; background: transparent; text-align: left; border-radius: 3px;
+}
+.menu-drop button:hover { background: #eaf1fb; color: var(--brand-dk); }
+.menu-drop button[data-check]::after { content: ""; width: 14px; text-align: center; }
+.menu-drop button[data-check="1"].checked::after { content: "✓"; color: var(--brand); font-weight: 700; }
+.menu-drop hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 6px; }
+
+/* ---------- 工具栏 ---------- */
+.toolbar {
+  flex: 0 0 auto; min-height: var(--tb-h);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 0; padding: 2px 4px;
+  background: linear-gradient(180deg, #fbfbfc, var(--chrome));
+  border-bottom: 1px solid var(--line); z-index: 30;
+}
+.tb {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 30px; min-width: 30px; padding: 0 6px;
+  border: 1px solid transparent; border-radius: 4px; background: transparent;
+}
+.tb svg { width: 17px; height: 17px; }
+.tb.sm { height: 26px; min-width: 26px; }
+.tb.sm svg { width: 15px; height: 15px; }
+.tb:hover { background: #e7eefb; border-color: #c3d6f0; color: var(--brand-dk); }
+.tb:active { background: #d3e0f5; }
+.tb.primary { background: var(--brand); color: #fff; border-color: var(--brand-dk); padding: 0 10px; font-weight: 600; white-space: nowrap; }
+.tb.primary:hover { background: #3179c4; color: #fff; }
+.tb.danger:hover { background: #fde8e8; border-color: #f3b4b4; color: var(--err); }
+.tb-group { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--line); }
+.tb-group:last-child { border-right: 0; padding-right: 2px; }
+.zoom-select, .printer-select {
+  height: 28px; border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 0 6px; outline: none;
+}
+.zoom-select { width: 78px; }
+.printer-select { max-width: 170px; min-width: 120px; }
+.zoom-select:hover, .printer-select:hover { border-color: #b9c2cc; }
+
+/* ---------- 工作区 ---------- */
+.workspace { flex: 1 1 auto; display: flex; min-height: 0; }
+.sidebar {
+  display: flex; flex-direction: column; min-height: 0;
+  background: #fff; border-color: var(--line);
+}
+.sidebar.left { width: 232px; flex: 0 0 232px; border-right: 1px solid var(--line); }
+.sidebar.right { width: 268px; flex: 0 0 268px; border-left: 1px solid var(--line); }
+.side-tabs { display: flex; flex: 0 0 30px; background: var(--chrome-2); border-bottom: 1px solid var(--line); }
+.side-tab {
+  flex: 1; border: 0; background: transparent; font-size: 12.5px; color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.side-tab.active { color: var(--brand-dk); font-weight: 600; background: #fff; border-bottom-color: var(--brand); }
+.side-body { flex: 1 1 auto; overflow: auto; padding: 8px; }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+.pane-hint { font-size: 11.5px; color: var(--muted); margin: 2px 2px 8px; }
+
+.field-list { list-style: none; margin: 0 0 4px; padding: 0; border: 1px solid var(--line-soft); border-radius: 4px; }
+.field-list li { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+.field-list li:last-child { border-bottom: 0; }
+.field-list li:hover { background: #eaf1fb; }
+.field-list li.empty { color: var(--muted); cursor: default; justify-content: center; }
+.field-list li:hover { background: #eaf1fb; }
+.field-list li .tag { color: var(--brand); font-size: 11px; }
+.data-editor { width: 100%; height: 150px; resize: vertical; border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: 12px/1.45 Consolas, monospace; outline: none; }
+.data-editor:focus { border-color: var(--brand); }
+.wide-btn { width: 100%; margin-top: 8px; padding: 7px; border: 1px solid var(--brand-dk); background: var(--brand); color: #fff; border-radius: 4px; }
+.wide-btn:hover { background: #3179c4; }
+
+.splitter.v { flex: 0 0 4px; cursor: col-resize; background: transparent; }
+.splitter.v:hover { background: #cdd6e2; }
+
+/* ---------- 画布区 ---------- */
+.canvas-area { flex: 1 1 auto; min-width: 0; background: var(--canvas-bg); position: relative; }
+.canvas-scroll { position: absolute; inset: 0; overflow: auto; padding: 24px; }
+/* hiprint 设计画布外框，给纸张一点阴影与居中感 */
+#hiprint-printTemplate { display: inline-block; min-width: 100%; transform-origin: top left; }
+.hiprint-printPaper { box-shadow: 0 2px 12px rgba(0,0,0,.35) !important; background: #fff; margin: 0 auto; }
+
+/* ---------- 状态栏 ---------- */
+.statusbar {
+  flex: 0 0 24px; height: 24px; display: flex; align-items: center; gap: 16px;
+  padding: 0 10px; background: var(--chrome-2); border-top: 1px solid var(--line);
+  font-size: 11.5px; color: var(--muted);
+}
+.statusbar .st { display: inline-flex; align-items: center; gap: 5px; }
+.statusbar .st b { color: var(--text); font-weight: 600; }
+.statusbar .grow { flex: 1; }
+.st-dot { width: 8px; height: 8px; border-radius: 50%; background: #f6ad55; }
+.st-dot.online { background: var(--ok); }
+.st-dot.offline { background: var(--err); }
+
+/* ---------- 模态框 ---------- */
+.modal-mask { display: none; position: fixed; inset: 0; background: rgba(20,26,34,.45); z-index: 100; align-items: center; justify-content: center; }
+.modal-mask.show { display: flex; }
+.modal { width: 520px; max-width: 92vw; max-height: 86vh; background: #fff; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.4); display: flex; flex-direction: column; overflow: hidden; }
+/* 预览类宽模态：占满视口剩余高度，内容区滚动，标题/脚部紧凑 */
+.modal.wide { width: 1100px; max-width: calc(100% - 32px); height: calc(100% - 32px); max-height: none; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid var(--line-soft); font-weight: 600; font-size: 13px; flex: 0 0 auto; }
+.modal-head-actions { display: flex; align-items: center; gap: 8px; }
+.modal-x { border: 0; background: transparent; font-size: 20px; line-height: 1; color: var(--muted); }
+.modal-x:hover { color: var(--err); }
+.modal-body { padding: 12px; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.modal-body:has(> .local-preview) { padding: 0; }
+.modal-foot { padding: 7px 12px; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 8px; flex: 0 0 auto; }
+.modal-foot:empty { display: none; }
+.btn { padding: 7px 16px; border-radius: 4px; border: 1px solid var(--line); background: #fff; }
+.btn:hover { background: var(--chrome); }
+.btn.primary { background: var(--brand); border-color: var(--brand-dk); color: #fff; }
+.btn.primary:hover { background: #3179c4; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.preview-body { text-align: center; background: #5b636d; padding: 12px; }
+.preview-body img { max-width: 100%; display: block; margin: 0 auto; box-shadow: 0 2px 16px rgba(0,0,0,.4); background: #fff; }
+.form-row { margin-bottom: 12px; }
+.form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.form-row input, .form-row select, .form-row textarea { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 4px; outline: none; }
+.form-row textarea { font: 12px/1.5 Consolas, monospace; min-height: 220px; }
+.about-txt { font-size: 13px; line-height: 1.8; }
+.about-txt code { background: var(--chrome-2); padding: 1px 5px; border-radius: 3px; }
+.kbd-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; }
+.kbd-list kbd { background: var(--chrome-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 7px; font-family: Consolas, monospace; }
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%) translateY(20px);
+  background: rgba(28,34,42,.94); color: #fff; padding: 9px 18px; border-radius: 6px;
+  font-size: 13px; opacity: 0; pointer-events: none; transition: all .25s; z-index: 200; max-width: 70vw;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.ok { background: rgba(31,157,85,.96); }
+.toast.err { background: rgba(214,69,69,.96); }
+
+/* ---------- 滚动条 ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #b9c0c9; border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #9aa3ad; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- hiprint 元素面板（插件生成的 ul/li 结构）卡片化 ---------- */
+.hiprint-printElement-type ul { list-style: none; margin: 0; padding: 0; }
+.hiprint-printElement-type > ul > li { margin-bottom: 12px; }
+.hiprint-printElement-type .title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 600; color: var(--brand-dk);
+  margin: 0 0 6px; padding-left: 2px;
+}
+.hiprint-printElement-type .title::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
+.hiprint-printElement-type ul ul {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+}
+.hiprint-printElement-type a.ep-draggable-item {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 7px 8px; border: 1px solid var(--line); border-radius: 4px;
+  background: #fff; color: var(--text); font-size: 12px; line-height: 1;
+  cursor: grab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.hiprint-printElement-type a.ep-draggable-item::before {
+  content: ""; flex: 0 0 7px; height: 11px; border-radius: 2px;
+  background-image: radial-gradient(circle, #aeb6c0 1px, transparent 1.1px);
+  background-size: 4px 4px; background-position: 1px 1px;
+}
+.hiprint-printElement-type a.ep-draggable-item:hover {
+  border-color: var(--brand); background: #eef4fc; color: var(--brand-dk);
+  box-shadow: 0 1px 4px rgba(43, 108, 176, .18);
+}
+.hiprint-printElement-type a.ep-draggable-item:active { cursor: grabbing; }
+.PrintElementOptionSetting .hiprint-option-item { margin-bottom: 6px; }
+.PrintElementOptionSetting .hiprint-option-item-settingBtn {
+  display: block; width: 100%; float: none; margin: 0 0 8px;
+  border: 0; border-radius: 4px; font-size: 12.5px; padding: 7px 0; color: #fff;
+  /* 插件固定 height/line-height:19pt，border-box 下加 padding 会把文字挤出底边框 */
+  height: auto; line-height: 1.5;
+  text-align: center;
+}
+.PrintElementOptionSetting .hiprint-option-item-submitBtn { background: var(--brand); }
+.PrintElementOptionSetting .hiprint-option-item-submitBtn:hover { background: #3179c4; }
+.PrintElementOptionSetting .hiprint-option-item-deleteBtn { background: #fff; color: var(--err); border: 1px solid #f3b4b4; }
+.PrintElementOptionSetting .hiprint-option-item-deleteBtn:hover { background: #fde8e8; }
+
+/* ---------- 结构树 / 数据树（迁移自 FastReport Report Tree / Data 面板） ---------- */
+.tree-tools { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }
+.tree-tools-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.tree-search {
+  display: block; width: calc(100% - 12px); margin: 6px; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 4px; outline: none; font-size: 12px; background: #fff;
+}
+.tree-search:focus { border-color: var(--brand); }
+.tree { padding: 2px 6px 10px; font-size: 12.5px; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul ul { padding-left: 12px; margin-left: 10px; border-left: 1px dotted var(--line); }
+.tree .node {
+  display: flex; align-items: center; gap: 5px; padding: 4px 6px;
+  border-radius: 4px; cursor: pointer; white-space: nowrap; min-width: 0;
+}
+.tree .node:hover { background: #eef4fc; }
+.tree .node.selected { background: #d8e6f8; color: var(--brand-dk); font-weight: 600; }
+.tree .caret { flex: 0 0 12px; width: 12px; height: 12px; color: var(--muted); transition: transform .15s; transform: rotate(90deg); }
+.tree .caret svg { width: 12px; height: 12px; display: block; }
+.tree li.collapsed > ul { display: none; }
+.tree li.collapsed > .node .caret { transform: rotate(0deg); }
+.tree .caret.leaf { visibility: hidden; }
+.tree .t-icon { flex: 0 0 16px; text-align: center; font-size: 11px; font-weight: 700; color: var(--brand); }
+.tree .t-label { overflow: hidden; text-overflow: ellipsis; }
+.tree .t-val {
+  margin-left: auto; padding-left: 8px; max-width: 45%;
+  color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis;
+}
+.tree .empty { color: var(--muted); padding: 6px; }
+
+/* ---------- 本地预览（未连接服务时 getHtml 代入测试数据） ---------- */
+.local-preview { overflow: auto; height: 100%; background: var(--canvas-bg); padding: 16px; }
+.local-preview .hiprint-printTemplate { display: block; min-width: 0; }
+.local-preview .hiprint-printPaper { margin: 0 auto; box-shadow: 0 2px 12px rgba(0,0,0,.35); background: #fff; }
+
+/* ---------- 设计态控件主题化（覆盖插件注入的纯红默认样式） ---------- */
+/* 整表拖动把手：默认半透明小 grip，悬停加深，不再遮挡表头 */
+.design .hiprint-printElement-table-handle {
+  width: 18px !important; height: 18px !important;
+  border-radius: 4px !important; cursor: move !important;
+  background-color: rgba(31, 78, 121, .5) !important;
+  background-image: radial-gradient(circle, rgba(255,255,255,.95) 1px, transparent 1.1px) !important;
+  background-size: 5px 5px !important; background-position: 4px 4px !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  opacity: .6; transition: opacity .15s;
+}
+.design .hiprint-printElement-table-handle:hover { opacity: 1; }
+/* 删除按钮：中性半透明圆点，悬停变红提示危险 */
+.hiprint-printElement.design .del-btn {
+  width: 18px !important; height: 18px !important; line-height: 14px !important;
+  background: rgba(28, 34, 42, .5) !important; color: #fff !important;
+  opacity: .75; transition: opacity .15s, background .15s;
+}
+.hiprint-printElement.design .del-btn:hover { background: var(--err) !important; opacity: 1; }
+/* 尺寸徽标 / 拖动坐标胶囊：品牌深色替代纯红 */
+.size-box { background: rgba(31, 78, 121, .92) !important; border-color: transparent !important; }
+.topPosition, .leftPosition { background: rgba(31, 78, 121, .92) !important; }
+/* 尺寸调整手柄（n/s/e/w 等八向圆点）：默认橙色 → 品牌色，悬停加深 */
+.hiprint-printElement .resizebtn {
+  background: rgba(31, 78, 121, .6) !important;
+  border-radius: 50% !important;
+  transition: background .15s;
+}
+.hiprint-printElement .resizebtn:hover { background: var(--brand) !important; }

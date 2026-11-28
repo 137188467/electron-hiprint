@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HiPrint 在线模板设计器</title>
+    <link rel="stylesheet" href="./css/designer.css" />
+    <!-- 浏览器版依赖（vue-plugin-hiprint 的 webpack externals，需在插件之前就绪） -->
+    <script src="./vendor/jquery.min.js"></script>
+    <script src="./vendor/jsbarcode.all.min.js"></script>
+    <script src="./vendor/bwip-js-min.js"></script>
+    <script src="./vendor/socket.io.min.js"></script>
+    <script>
+      // 插件按 t["bwip-js"] 读取 bwip 全局，这里做一次别名映射
+      window["bwip-js"] = window["bwip-js"] || window.bwipjs;
+      // 关闭插件的自动连接，改由 designer.js 先设置服务地址再手动连接
+      window.autoConnect = false;
+    </script>
+  </head>
+
+  <body>
+    <!-- ===== 图标 sprite ===== -->
+    <svg style="display: none" aria-hidden="true">
+      <symbol id="ic-new" viewBox="0 0 16 16"><path d="M3 1h7l3 3v11H3z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M10 1v3h3" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-open" viewBox="0 0 16 16"><path d="M1 4h6l1 1.5h7V13H1z" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-save" viewBox="0 0 16 16"><path d="M2 2h10l2 2v10H2z" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="5" y="2" width="6" height="4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="4" y="9" width="8" height="5" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-undo" viewBox="0 0 16 16"><path d="M6 4H3V1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 4a6 6 0 1 1 1 7" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+      <symbol id="ic-redo" viewBox="0 0 16 16"><path d="M10 4h3V1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M13 4A6 6 0 1 0 12 11" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+      <symbol id="ic-cut" viewBox="0 0 16 16"><circle cx="4" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 10.5 12 2M10.5 10.5 4 2" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M11 5V2H2v9h3" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-paste" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="12" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="6" y="1" width="4" height="3" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-del" viewBox="0 0 16 16"><path d="M3 5h10M6 5V3h4v2M5 5l1 9h4l1-9" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-caret" viewBox="0 0 16 16"><path d="M5 3l6 5-6 5z" fill="currentColor"/></symbol>
+      <symbol id="ic-up" viewBox="0 0 16 16"><path d="M3 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+      <symbol id="ic-down" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+      <symbol id="ic-expand" viewBox="0 0 16 16"><path d="M3 4l5 4 5-4M3 9l5 4 5-4" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+      <symbol id="ic-collapse" viewBox="0 0 16 16"><path d="M3 7l5-4 5 4M3 12l5-4 5 4" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+      <symbol id="ic-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4"/></symbol>
+      <symbol id="ic-sample" viewBox="0 0 16 16"><ellipse cx="8" cy="4" rx="5.5" ry="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 4v8c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V4M2.5 8c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-zin" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M11 11l3 3M5 7h4M7 5v4" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-zout" viewBox="0 0 16 16"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M11 11l3 3M5 7h4" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-z1" viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 6h4M8 6v5" stroke="currentColor" stroke-width="1.1"/></symbol>
+      <symbol id="ic-al" viewBox="0 0 16 16"><path d="M2 1v14M5 4h8M5 8h5M5 12h7" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-ac" viewBox="0 0 16 16"><path d="M8 1v14M4 4h8M5 8h6M4 12h8" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-ar" viewBox="0 0 16 16"><path d="M14 1v14M3 4h8M6 8h5M4 12h7" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-at" viewBox="0 0 16 16"><path d="M1 2h14M4 5v8M8 5v5M12 5v7" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-am" viewBox="0 0 16 16"><path d="M1 8h14M4 4v8M8 5v6M12 4v8" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-ab" viewBox="0 0 16 16"><path d="M1 14h14M4 3v8M8 6v5M12 4v7" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-preview" viewBox="0 0 16 16"><path d="M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+      <symbol id="ic-print" viewBox="0 0 16 16"><path d="M4 6V2h8v4M2 6h12v6h-3M5 12h6v3H5z" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="4" y="9" width="8" height="0" /></symbol>
+      <symbol id="ic-pdf" viewBox="0 0 16 16"><path d="M3 1h7l3 3v11H3z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 11c2-1 1-4 2-4s0 3 1.5 3S11 9 11 9" fill="none" stroke="currentColor" stroke-width="1.1"/></symbol>
+      <symbol id="ic-clear" viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="1.4"/></symbol>
+      <symbol id="ic-plug" viewBox="0 0 16 16"><path d="M5 1v4M11 1v4M3 5h10v3a5 5 0 0 1-10 0zM8 13v2" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    </svg>
+
+    <div id="app">
+      <!-- ===== 顶部标题栏 ===== -->
+      <header class="titlebar">
+        <div class="brand">
+          <span class="logo">Hi</span>
+          <span class="brand-name">HiPrint 在线模板设计器</span>
+        </div>
+        <div class="titlebar-right">
+          <label class="host-field" title="本地打印服务地址">
+            <span>服务地址</span>
+            <input id="hostInput" type="text" value="http://localhost:17521" spellcheck="false" />
+            <button id="btnConnect" class="mini-btn" title="连接 / 重连">连接</button>
+          </label>
+          <span id="connPill" class="conn-pill offline"><i class="dot"></i><span id="connText">未连接</span></span>
+        </div>
+      </header>
+
+      <!-- ===== 菜单栏 ===== -->
+      <nav class="menubar" id="menubar">
+        <div class="menu" data-menu="file">文件
+          <div class="menu-drop">
+            <button data-act="new">新建模板</button>
+            <button data-act="open">打开模板…</button>
+            <button data-act="save">保存模板 (JSON)</button>
+            <hr />
+            <button data-act="export-html">导出 HTML</button>
+            <button data-act="import-json">导入 JSON…</button>
+            <hr />
+            <button data-act="clear">清空画布</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="edit">编辑
+          <div class="menu-drop">
+            <button data-act="undo">撤销</button>
+            <button data-act="redo">重做</button>
+            <hr />
+            <button data-act="copy">复制</button>
+            <button data-act="paste">粘贴</button>
+            <button data-act="delete">删除选中</button>
+            <hr />
+            <button data-act="select-all">全选</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="view">视图
+          <div class="menu-drop">
+            <button data-act="zoom-in">放大</button>
+            <button data-act="zoom-out">缩小</button>
+            <button data-act="zoom-1">实际大小 (100%)</button>
+            <hr />
+            <button data-act="toggle-grid" data-check="1">显示网格</button>
+            <button data-act="toggle-left" data-check="1">显示元素面板</button>
+            <button data-act="toggle-right" data-check="1">显示属性面板</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="insert">插入
+          <div class="menu-drop">
+            <button data-act="ins-text">文本</button>
+            <button data-act="ins-image">图片</button>
+            <button data-act="ins-table">表格</button>
+            <button data-act="ins-barcode">条形码</button>
+            <button data-act="ins-qrcode">二维码</button>
+            <button data-act="ins-hline">横线</button>
+            <button data-act="ins-rect">矩形</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="format">格式
+          <div class="menu-drop">
+            <button data-act="align-left">左对齐</button>
+            <button data-act="align-center">水平居中</button>
+            <button data-act="align-right">右对齐</button>
+            <button data-act="align-top">顶对齐</button>
+            <button data-act="align-middle">垂直居中</button>
+            <button data-act="align-bottom">底对齐</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="page">页
+          <div class="menu-drop">
+            <button data-act="page-settings">页面设置…</button>
+            <button data-act="rotate-paper">旋转纸张（宽高互换）</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="data">数据
+          <div class="menu-drop">
+            <button data-act="edit-data">编辑测试数据…</button>
+            <button data-act="data-sample">载入示例数据</button>
+            <button data-act="local-preview">本地预览（代入测试数据）</button>
+            <button data-act="refresh-fields">刷新字段列表</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="service">服务
+          <div class="menu-drop">
+            <button data-act="preview">预览 (JPEG)</button>
+            <button data-act="pdf">导出 PDF</button>
+            <button data-act="print">直接打印</button>
+            <hr />
+            <button data-act="refresh-printers">刷新打印机列表</button>
+          </div>
+        </div>
+        <div class="menu" data-menu="help">帮助
+          <div class="menu-drop">
+            <button data-act="about">关于设计器</button>
+            <button data-act="docs">快捷键说明</button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- ===== 工具栏 ===== -->
+      <div class="toolbar" id="toolbar">
+        <div class="tb-group">
+          <button class="tb" data-act="new" title="新建"><svg><use href="#ic-new"/></svg></button>
+          <button class="tb" data-act="open" title="打开"><svg><use href="#ic-open"/></svg></button>
+          <button class="tb" data-act="save" title="保存 JSON"><svg><use href="#ic-save"/></svg></button>
+        </div>
+        <div class="tb-group">
+          <button class="tb" data-act="undo" title="撤销 (Ctrl+Z)"><svg><use href="#ic-undo"/></svg></button>
+          <button class="tb" data-act="redo" title="重做 (Ctrl+Y)"><svg><use href="#ic-redo"/></svg></button>
+        </div>
+        <div class="tb-group">
+          <button class="tb" data-act="copy" title="复制 (Ctrl+C)"><svg><use href="#ic-copy"/></svg></button>
+          <button class="tb" data-act="paste" title="粘贴 (Ctrl+V)"><svg><use href="#ic-paste"/></svg></button>
+          <button class="tb" data-act="delete" title="删除 (Del)"><svg><use href="#ic-del"/></svg></button>
+        </div>
+        <div class="tb-group">
+          <button class="tb" data-act="zoom-out" title="缩小"><svg><use href="#ic-zout"/></svg></button>
+          <select id="zoomSelect" class="zoom-select" title="缩放比例">
+            <option value="0.5">50%</option>
+            <option value="0.75">75%</option>
+            <option value="1" selected>100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+            <option value="2">200%</option>
+          </select>
+          <button class="tb" data-act="zoom-in" title="放大"><svg><use href="#ic-zin"/></svg></button>
+          <button class="tb" data-act="zoom-1" title="实际大小"><svg><use href="#ic-z1"/></svg></button>
+        </div>
+        <div class="tb-group" title="对齐（需选中多个元素）">
+          <button class="tb sm" data-act="align-left"><svg><use href="#ic-al"/></svg></button>
+          <button class="tb sm" data-act="align-center"><svg><use href="#ic-ac"/></svg></button>
+          <button class="tb sm" data-act="align-right"><svg><use href="#ic-ar"/></svg></button>
+          <button class="tb sm" data-act="align-top"><svg><use href="#ic-at"/></svg></button>
+          <button class="tb sm" data-act="align-middle"><svg><use href="#ic-am"/></svg></button>
+          <button class="tb sm" data-act="align-bottom"><svg><use href="#ic-ab"/></svg></button>
+        </div>
+        <div class="tb-group">
+          <select id="printerSelect" class="printer-select" title="打印机">
+            <option value="">打印机</option>
+          </select>
+          <button class="tb" data-act="preview" title="预览 (JPEG)"><svg><use href="#ic-preview"/></svg></button>
+          <button class="tb" data-act="pdf" title="导出 PDF"><svg><use href="#ic-pdf"/></svg></button>
+        </div>
+        <div class="tb-group">
+          <button class="tb primary" data-act="print" title="直接打印"><svg><use href="#ic-print"/></svg><span>打印</span></button>
+          <button class="tb danger" data-act="clear" title="清空画布"><svg><use href="#ic-clear"/></svg></button>
+        </div>
+      </div>
+
+      <!-- ===== 主体三栏 ===== -->
+      <div class="workspace">
+        <!-- 左侧：元素 / 结构 / 数据 -->
+        <aside class="sidebar left" id="leftPanel">
+          <div class="side-tabs">
+            <button class="side-tab active" data-tab="elements">元素</button>
+            <button class="side-tab" data-tab="tree">结构</button>
+            <button class="side-tab" data-tab="data">数据</button>
+          </div>
+          <div class="side-body">
+            <div class="tab-pane active" data-pane="elements">
+              <div class="pane-hint">拖拽下方元素到画布</div>
+              <!-- vue-plugin-hiprint 元素面板容器 -->
+              <div class="hiprint-printElement-type"></div>
+            </div>
+            <div class="tab-pane" data-pane="tree">
+              <div class="tree-tools">
+                <button class="tb sm" data-act="tree-expand" title="全部展开"><svg><use href="#ic-expand"/></svg></button>
+                <button class="tb sm" data-act="tree-collapse" title="全部折叠"><svg><use href="#ic-collapse"/></svg></button>
+                <span class="tree-tools-sep"></span>
+                <button class="tb sm" data-act="tree-up" title="上移（调整顺序）"><svg><use href="#ic-up"/></svg></button>
+                <button class="tb sm" data-act="tree-down" title="下移（调整顺序）"><svg><use href="#ic-down"/></svg></button>
+                <button class="tb sm danger" data-act="tree-del" title="删除选中元素"><svg><use href="#ic-del"/></svg></button>
+              </div>
+              <input id="treeSearch" class="tree-search" placeholder="搜索元素…" />
+              <div id="reportTree" class="tree"></div>
+            </div>
+            <div class="tab-pane" data-pane="data">
+              <div class="tree-tools">
+                <button class="tb sm" data-act="data-add" title="添加字段"><svg><use href="#ic-plus"/></svg></button>
+                <button class="tb sm danger" data-act="data-del" title="删除选中字段"><svg><use href="#ic-del"/></svg></button>
+                <button class="tb sm" data-act="data-sample" title="载入示例数据"><svg><use href="#ic-sample"/></svg></button>
+                <button class="tb sm" data-act="data-refresh" title="刷新数据树"><svg><use href="#ic-redo"/></svg></button>
+              </div>
+              <input id="dataSearch" class="tree-search" placeholder="搜索字段…" />
+              <div id="dataTree" class="tree"></div>
+              <div class="pane-hint" style="margin-top:10px">模板字段（点击复制）</div>
+              <ul id="fieldList" class="field-list"><li class="empty">暂无字段</li></ul>
+              <div class="pane-hint" style="margin-top:10px">测试数据 (JSON)</div>
+              <textarea id="dataEditor" class="data-editor" spellcheck="false">{}</textarea>
+              <button class="wide-btn" data-act="apply-data">应用到预览</button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="splitter v" id="splitLeft"></div>
+
+        <!-- 中间：画布 -->
+        <main class="canvas-area" id="canvasArea">
+          <div class="canvas-scroll" id="canvasScroll">
+            <!-- vue-plugin-hiprint 设计画布容器 -->
+            <div id="hiprint-printTemplate" class="hiprint-printTemplate"></div>
+          </div>
+        </main>
+
+        <div class="splitter v" id="splitRight"></div>
+
+        <!-- 右侧：属性 -->
+        <aside class="sidebar right" id="rightPanel">
+          <div class="side-tabs"><button class="side-tab active">属性</button></div>
+          <div class="side-body">
+            <div class="pane-hint" id="propHint">选中画布中的元素以编辑属性</div>
+            <!-- vue-plugin-hiprint 属性面板容器 -->
+            <div id="PrintElementOptionSetting" class="PrintElementOptionSetting"></div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ===== 底部状态栏 ===== -->
+      <footer class="statusbar">
+        <span class="st"><i class="st-dot" id="stDot"></i><span id="stConn">服务未连接</span></span>
+        <span class="st">打印机：<b id="stPrinter">—</b></span>
+        <span class="st">纸张：<b id="stPaper">—</b></span>
+        <span class="st">元素：<b id="stCount">0</b></span>
+        <span class="st grow"></span>
+        <span class="st">缩放：<b id="stZoom">100%</b></span>
+        <span class="st">插件：<b id="stPlugin">—</b></span>
+      </footer>
+    </div>
+
+    <!-- ===== 模态框 ===== -->
+    <div class="modal-mask" id="modalMask">
+      <div class="modal" id="modal">
+        <div class="modal-head"><span id="modalTitle">标题</span><button class="modal-x" id="modalClose">×</button></div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="modal-foot" id="modalFoot"></div>
+      </div>
+    </div>
+
+    <!-- 预览图片查看器 -->
+    <div class="modal-mask" id="previewMask">
+      <div class="modal wide">
+        <div class="modal-head"><span>打印预览</span><span class="modal-head-actions"><button class="btn primary sm" id="previewPrint">打印此文档</button><button class="modal-x" id="previewClose">×</button></span></div>
+        <div class="modal-body preview-body"><img id="previewImg" alt="预览" /></div>
+      </div>
+    </div>
+
+    <input type="file" id="fileInput" accept=".json,application/json" style="display:none" />
+    <div id="toast" class="toast"></div>
+
+    <script src="./js/designer.js"></script>
+  </body>
+</html>

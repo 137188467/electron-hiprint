@@ -333,6 +333,88 @@ function initPrintEvent() {
       return;
     }
     // 打印 详见https://www.electronjs.org/zh/docs/latest/api/web-contents
+    const handlePrintResult = (success, failureReason) => {
+      if (success) {
+        console.log(
+          `${data.replyId ? "中转服务" : "插件端"} ${socket?.id} 模板 【${
+            data.templateId
+          }】 打印成功，打印类型 HTML，打印机：${deviceName}，页数：${
+            data.pageNum
+          }`,
+        );
+        logPrintResult("success");
+      } else {
+        console.log(
+          `${data.replyId ? "中转服务" : "插件端"} ${socket?.id} 模板 【${
+            data.templateId
+          }】 打印失败，打印类型 HTML，打印机：${deviceName}，原因：${failureReason}`,
+        );
+        logPrintResult("failed", failureReason);
+      }
+      if (socket) {
+        if (success) {
+          const result = {
+            msg: "打印成功",
+            templateId: data.templateId,
+            replyId: data.replyId,
+          };
+          socket.emit("successs", result); // 兼容 vue-plugin-hiprint 0.0.56 之前包
+          socket.emit("success", result);
+        } else {
+          socket.emit("error", {
+            msg: failureReason,
+            templateId: data.templateId,
+            replyId: data.replyId,
+          });
+        }
+      }
+      // 通过 taskMap 调用 task done 回调
+      if (data.taskId) {
+        PRINT_RUNNER_DONE[data.taskId]();
+        // 删除 task
+        delete PRINT_RUNNER_DONE[data.taskId];
+      }
+      MAIN_WINDOW.webContents.send("printTask", PRINT_RUNNER.isBusy());
+    };
+
+    // PDF 虚拟打印机(如 Microsoft Print to PDF, 端口 PORTPROMPT:)：webContents.print 静默打印
+    // 在非默认纸张时会挂起等待保存对话框。改用 printToPDF 直接生成 PDF(遵循 pageSize)并写文件。
+    if (/pdf/i.test(deviceName)) {
+      const pdfOptions = {
+        printBackground: data.printBackground ?? true,
+        marginsType: 1, // 无边距
+        scaleFactor: data.scaleFactor ?? 100,
+        // 对象形式的 pageSize 已包含方向，不再叠加 landscape，避免二次旋转
+        landscape:
+          typeof data.pageSize === "string" ? data.landscape ?? false : false,
+      };
+      if (data.pageSize) pdfOptions.pageSize = data.pageSize;
+      if (data.pageRanges && data.pageRanges.from && data.pageRanges.to) {
+        pdfOptions.pageRanges = data.pageRanges;
+      }
+      PRINT_WINDOW.webContents
+        .printToPDF(pdfOptions)
+        .then((buffer) => {
+          const dir = store.get("pdfPath") || path.join(os.homedir(), "Documents");
+          fs.mkdirSync(dir, { recursive: true });
+          const safeTitle = String(data.title || data.templateId || "hiprint").replace(
+            /[\\/:*?"<>|]/g,
+            "_",
+          );
+          const outPath = path.join(dir, `${safeTitle}.pdf`);
+          fs.writeFile(outPath, buffer, (err) => {
+            if (err) {
+              handlePrintResult(false, err.message);
+              return;
+            }
+            console.log(`PDF 已生成: ${outPath}`);
+            handlePrintResult(true);
+          });
+        })
+        .catch((err) => handlePrintResult(false, err.message));
+      return;
+    }
+
     PRINT_WINDOW.webContents.print(
       {
         silent: data.silent ?? true, // 静默打印
@@ -354,49 +436,7 @@ function initPrintEvent() {
         footer: data.footer, // 打印尾
         pageSize: data.pageSize, // 打印纸张
       },
-      (success, failureReason) => {
-        if (success) {
-          console.log(
-            `${data.replyId ? "中转服务" : "插件端"} ${socket?.id} 模板 【${
-              data.templateId
-            }】 打印成功，打印类型 HTML，打印机：${deviceName}，页数：${
-              data.pageNum
-            }`,
-          );
-          logPrintResult("success");
-        } else {
-          console.log(
-            `${data.replyId ? "中转服务" : "插件端"} ${socket?.id} 模板 【${
-              data.templateId
-            }】 打印失败，打印类型 HTML，打印机：${deviceName}，原因：${failureReason}`,
-          );
-          logPrintResult("failed", failureReason);
-        }
-        if (socket) {
-          if (success) {
-            const result = {
-              msg: "打印成功",
-              templateId: data.templateId,
-              replyId: data.replyId,
-            };
-            socket.emit("successs", result); // 兼容 vue-plugin-hiprint 0.0.56 之前包
-            socket.emit("success", result);
-          } else {
-            socket.emit("error", {
-              msg: failureReason,
-              templateId: data.templateId,
-              replyId: data.replyId,
-            });
-          }
-        }
-        // 通过 taskMap 调用 task done 回调
-        if (data.taskId) {
-          PRINT_RUNNER_DONE[data.taskId]();
-          // 删除 task
-          delete PRINT_RUNNER_DONE[data.taskId];
-        }
-        MAIN_WINDOW.webContents.send("printTask", PRINT_RUNNER.isBusy());
-      },
+      handlePrintResult,
     );
   });
 }

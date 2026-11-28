@@ -98,8 +98,8 @@ async function createRenderWindow() {
 
     // 未打包时打开开发者工具
     if (!app.isPackaged) {
-      // !打开开发者模式时，窗口尺寸变化将在右上角显示窗口尺寸，对 capturePage 功能会造成一定的误解
-      RENDER_WINDOW.webContents.openDevTools();
+      // !必须 detach：dock 模式会挤占渲染视口，capturePage 按模板宽度截图时右侧/拼接被裁切
+      RENDER_WINDOW.webContents.openDevTools({ mode: "detach" });
     }
   });
 
@@ -133,13 +133,15 @@ async function capturePage(event, data) {
     // 打印元素高度
     const printHeight = Math.ceil(data.height);
 
-    // 窗口内容区域宽度
-    let innerWidth = await RENDER_WINDOW.webContents.executeJavaScript(
-      "window.innerWidth",
-    );
-    innerWidth = Math.ceil(innerWidth);
+    // 先按整页尺寸撑开内容区再测量视口（win 允许窗口超出屏幕，可一次截全）；
+    // 若先测旧窗口尺寸，视口小于页高时滚动会被钳制，拼接出重复内容
+    RENDER_WINDOW.setBounds({
+      x: 0,
+      y: 0,
+    });
+    RENDER_WINDOW.setContentSize(printWidth, printHeight, false);
 
-    // 窗口内容区域高度
+    // 窗口内容区域高度（mac 上窗口不能超出屏幕，可能仍小于页高）
     let innerHeight = await RENDER_WINDOW.webContents.executeJavaScript(
       "window.innerHeight",
     );
@@ -148,13 +150,11 @@ async function capturePage(event, data) {
     // 元素高度与窗口高度获取最小值，如果窗口比元素小
     const height = Math.min(printHeight, innerHeight);
 
-    // 将窗口移至屏幕左上角
-    RENDER_WINDOW.setBounds({
-      x: 0,
-      y: 0,
-    });
-    // 设置内容区大小
-    RENDER_WINDOW.setContentSize(printWidth, height, false);
+    // 复用窗口会残留上次任务的滚动位置，首图前必须回顶
+    await RENDER_WINDOW.webContents.executeJavaScript(
+      "window.scrollTo(0, 0)",
+      false,
+    );
 
     const captureOptions = {
       x: 0,
@@ -170,18 +170,19 @@ async function capturePage(event, data) {
     // 有说法 toJPEG 性能比 toPNG 更高
     images.push(nativeImage.resize({ width: printWidth }).toJPEG(100));
 
-    // 截取剩余图
-    for (let offset = height; offset < data.height; offset += height) {
+    // 截取剩余图：滚动被钳制到页底时，用矩形 y 偏移取回对应区域
+    for (let offset = height; offset < printHeight; offset += height) {
+      const scrollY = Math.min(offset, printHeight - height);
       await RENDER_WINDOW.webContents.executeJavaScript(
-        `window.scrollTo(0, ${offset})`,
+        `window.scrollTo(0, ${scrollY})`,
         false,
       );
 
       // 等待滚动完成
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // 计算最后一页需要截取的高度
-      captureOptions.height = offset > height ? offset - height : height;
+      captureOptions.y = offset - scrollY;
+      captureOptions.height = Math.min(height, printHeight - offset);
 
       const image = await RENDER_WINDOW.webContents.capturePage(captureOptions);
       // 有说法 toJPEG 性能比 toPNG 更高

@@ -419,10 +419,10 @@ function initServeEvent(server) {
     }
 
     // 向 client 发送打印机列表
-    socket.emit(
-      "printerList",
-      await MAIN_WINDOW.webContents.getPrintersAsync(),
-    );
+    // 异步发送：await 会阻塞下方 socket 事件注册，导致客户端 connect 后立即 emit 的事件被丢弃
+    MAIN_WINDOW.webContents
+      .getPrintersAsync()
+      .then((list) => socket.emit("printerList", list));
 
     // 向 client 发送客户端信息
     emitClientInfo(socket);
