@@ -20,3 +20,5 @@ out/
 .history/
 tools/database.sqlite
 /build-info.json
+/.vs/slnx.sqlite
+/.vs
