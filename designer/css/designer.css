@@ -112,6 +112,8 @@ input, textarea, select { font-family: inherit; font-size: 13px; color: var(--te
 .tb.sm svg { width: 15px; height: 15px; }
 .tb:hover { background: #e7eefb; border-color: #c3d6f0; color: var(--brand-dk); }
 .tb:active { background: #d3e0f5; }
+.tb:disabled { opacity: .4; cursor: default; }
+.tb:disabled:hover { background: transparent; border-color: transparent; color: inherit; }
 .tb.primary { background: var(--brand); color: #fff; border-color: var(--brand-dk); padding: 0 10px; font-weight: 600; white-space: nowrap; }
 .tb.primary:hover { background: #3179c4; color: #fff; }
 .tb.danger:hover { background: #fde8e8; border-color: #f3b4b4; color: var(--err); }
@@ -152,6 +154,12 @@ input, textarea, select { font-family: inherit; font-size: 13px; color: var(--te
 .field-list li .tag { color: var(--brand); font-size: 11px; }
 .data-editor { width: 100%; height: 150px; resize: vertical; border: 1px solid var(--line); border-radius: 4px; padding: 6px; font: 12px/1.45 Consolas, monospace; outline: none; }
 .data-editor:focus { border-color: var(--brand); }
+.dto-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 10px 2px 6px; color: var(--muted); font-size: 11.5px; }
+.dto-heading > span:last-child { font-size: 10.5px; }
+.dto-editor { height: 110px; min-height: 76px; }
+.dto-status { min-height: 16px; margin: 4px 2px 0; color: var(--muted); font-size: 11px; }
+.dto-status.ok { color: var(--ok); }
+.dto-status.err { color: var(--err); }
 .wide-btn { width: 100%; margin-top: 8px; padding: 7px; border: 1px solid var(--brand-dk); background: var(--brand); color: #fff; border-radius: 4px; }
 .wide-btn:hover { background: #3179c4; }
 
@@ -207,6 +215,54 @@ input, textarea, select { font-family: inherit; font-size: 13px; color: var(--te
 .about-txt code { background: var(--chrome-2); padding: 1px 5px; border-radius: 3px; }
 .kbd-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 12.5px; }
 .kbd-list kbd { background: var(--chrome-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 7px; font-family: Consolas, monospace; }
+
+/* ---------- 表格字段字典 ---------- */
+.modal.field-dictionary-modal { width: 720px; }
+.fd-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.fd-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+.fd-help { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.fd-table { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.fd-row {
+  display: grid; grid-template-columns: 34px minmax(110px, 1fr) minmax(140px, 1.2fr) 82px 104px;
+  align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line-soft);
+}
+.fd-row:last-child { border-bottom: 0; }
+.fd-head { background: var(--chrome); color: var(--muted); font-size: 12px; font-weight: 600; }
+.fd-rows { max-height: 360px; overflow: auto; }
+.fd-number { color: var(--muted); text-align: center; font-size: 12px; }
+.fd-input { width: 100%; min-width: 0; padding: 6px 7px; border: 1px solid var(--line); border-radius: 4px; outline: none; font-size: 12px; }
+.fd-input:focus { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(43,108,176,.1); }
+.fd-usage { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.fd-actions { display: flex; gap: 3px; }
+.fd-action { min-width: 28px; height: 27px; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; background: #fff; font-size: 12px; }
+.fd-action:hover:not(:disabled) { background: var(--chrome); }
+.fd-action:disabled { opacity: .35; cursor: default; }
+.fd-action.danger { color: var(--err); }
+.fd-empty { padding: 22px 12px; text-align: center; color: var(--muted); font-size: 12px; }
+.fd-error { min-height: 18px; margin-top: 8px; color: var(--err); font-size: 12px; }
+@media (max-width: 640px) {
+  .fd-row { grid-template-columns: 26px minmax(90px, 1fr) minmax(110px, 1.2fr) 92px; }
+  .fd-row > :nth-child(4) { display: none; }
+  .fd-actions { justify-content: flex-end; }
+}
+
+/* ---------- 从数据页签导入字段字典 ---------- */
+.modal.di-modal { width: 760px; }
+.di-summary { margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--chrome); font-size: 12px; line-height: 1.7; }
+.di-summary b { color: var(--brand-dk); }
+.di-sync { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.di-table-wrap { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+.di-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.di-table th { position: sticky; top: 0; z-index: 1; padding: 7px 8px; background: var(--chrome); color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); }
+.di-table td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.di-table tr:last-child td { border-bottom: 0; }
+.di-table code { color: var(--brand-dk); font: 12px Consolas, monospace; }
+.di-name { width: 100%; min-width: 150px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; outline: none; }
+.di-name:focus { border-color: var(--brand); box-shadow: 0 0 0 2px rgba(43,108,176,.1); }
+.di-type { color: var(--muted); white-space: nowrap; }
+.di-state { display: inline-block; padding: 1px 6px; border-radius: 10px; background: var(--chrome-2); color: var(--muted); white-space: nowrap; }
+.di-state.new { background: #e6f4ea; color: var(--ok); }
+.di-state.changed { background: #fff3db; color: var(--warn); }
 
 /* ---------- toast ---------- */
 .toast {
@@ -290,10 +346,16 @@ input, textarea, select { font-family: inherit; font-size: 13px; color: var(--te
 .tree .caret.leaf { visibility: hidden; }
 .tree .t-icon { flex: 0 0 16px; text-align: center; font-size: 11px; font-weight: 700; color: var(--brand); }
 .tree .t-label { overflow: hidden; text-overflow: ellipsis; }
+.tree .t-field { color: var(--muted); font-size: 11px; font-weight: 400; }
+.tree .t-type {
+  flex: 0 0 auto; margin-left: auto; padding: 1px 5px; border-radius: 3px;
+  background: var(--chrome-2); color: var(--muted); font-size: 10px; line-height: 1.5;
+}
 .tree .t-val {
   margin-left: auto; padding-left: 8px; max-width: 45%;
   color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis;
 }
+.tree .t-val + .t-type { margin-left: 4px; }
 .tree .empty { color: var(--muted); padding: 6px; }
 
 /* ---------- 本地预览（未连接服务时 getHtml 代入测试数据） ---------- */

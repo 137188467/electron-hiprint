@@ -30,6 +30,7 @@
   var propertyTableField = "";
   var propertyTableElement = null;
   var propertyColumn = null;
+  var tableSelectionHandler = null;
 
   var $ = function (sel) { return document.querySelector(sel); };
   var $$ = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
@@ -78,7 +79,10 @@
     });
     $("#modalMask").classList.add("show");
   }
-  function closeModal() { $("#modalMask").classList.remove("show"); $("#modal").classList.remove("wide"); }
+  function closeModal() {
+    $("#modalMask").classList.remove("show");
+    $("#modal").classList.remove("wide", "field-dictionary-modal", "di-modal");
+  }
 
   // ---------- 模板 JSON 读写 ----------
   function getTemplateJson() {
@@ -316,6 +320,253 @@
     }
   }
 
+  function getTableFields(table) {
+    return table && table.options && Array.isArray(table.options.fields) ? table.options.fields : [];
+  }
+
+  function countTableColumnField(table, field) {
+    var count = 0;
+    var rows = table && table.options && Array.isArray(table.options.columns) ? table.options.columns : [];
+    rows.forEach(function (row) {
+      var columns = row && Array.isArray(row.columns) ? row.columns : row;
+      if (!Array.isArray(columns)) return;
+      columns.forEach(function (column) {
+        if (column && String(column.field || "") === field) count++;
+      });
+    });
+    return count;
+  }
+
+  function refreshTableFieldsControl() {
+    var table = propertyTableElement;
+    var fieldInput = findOptionControl("字段名");
+    if (!table || propertyColumnMode || !fieldInput || fieldInput.tagName !== "INPUT") return;
+
+    var fieldRow = fieldInput.closest(".hiprint-option-item");
+    var panel = fieldRow && fieldRow.closest(".hiprint-option-items");
+    if (!panel) return;
+    var row = panel.querySelector("[data-hiprint-table-fields]");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "hiprint-option-item hiprint-option-item-row";
+      row.setAttribute("data-hiprint-table-fields", "1");
+      var label = document.createElement("div");
+      label.className = "hiprint-option-item-label";
+      label.textContent = "字段字典";
+      var field = document.createElement("div");
+      field.className = "hiprint-option-item-field";
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "hiprint-option-item-settingBtn";
+      button.setAttribute("aria-label", "编辑表格字段字典");
+      button.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+      button.addEventListener("click", function () { openTableFieldDictionary(propertyTableElement); });
+      field.appendChild(button);
+      row.appendChild(label);
+      row.appendChild(field);
+      fieldRow.parentNode.insertBefore(row, fieldRow.nextSibling);
+    }
+
+    var fields = getTableFields(table);
+    var signature = table.id + ":" + JSON.stringify(fields);
+    var button = row.querySelector("button");
+    var label = "编辑字段字典（" + fields.length + "）";
+    if (row.dataset.tableFieldsSignature === signature && button.textContent === label) return;
+    row.dataset.tableFieldsSignature = signature;
+    button.textContent = label;
+  }
+
+  function openTableFieldDictionary(table) {
+    if (!table || !table.options) return;
+    var fields = getTableFields(table).map(function (item) {
+      return Object.assign({}, item, {
+        text: String(item && item.text || ""),
+        field: String(item && item.field || "")
+      });
+    });
+
+    openModal("表格字段字典",
+      '<div class="fd-toolbar">' +
+      '<button type="button" class="btn sm primary" id="fdAdd">添加字段</button>' +
+      '<button type="button" class="btn sm" id="fdImportData">导入字典</button>' +
+      '<span class="fd-count" id="fdCount"></span></div>' +
+      '<p class="fd-help">字段字典用于表头字段选择和列属性的字段下拉。修改或删除字典不会自动修改已经绑定的表格列。</p>' +
+      '<div class="fd-table"><div class="fd-row fd-head">' +
+      '<span>序号</span><span>显示名</span><span>字段名</span><span>使用情况</span><span>操作</span></div>' +
+      '<div class="fd-rows" id="fdRows"></div></div>' +
+      '<div class="fd-error" id="fdError"></div>',
+      [{ text: "取消" }, {
+        text: "保存", primary: true, onClick: function () {
+          var cleaned = [];
+          var seen = Object.create(null);
+          for (var i = 0; i < fields.length; i++) {
+            var item = fields[i];
+            var field = String(item.field || "").trim();
+            var text = String(item.text || "").trim();
+            if (!field) {
+              showDictionaryError("第 " + (i + 1) + " 行的字段名不能为空", i, "field");
+              return;
+            }
+            if (!/^[A-Za-z0-9_$.\-\u4e00-\u9fa5]+$/.test(field)) {
+              showDictionaryError("字段名只能包含文字、数字、下划线、$、点或短横线", i, "field");
+              return;
+            }
+            if (seen[field]) {
+              showDictionaryError("字段名重复：" + field, i, "field");
+              return;
+            }
+            if (/[<>]/.test(text)) {
+              showDictionaryError("显示名不能包含尖括号", i, "text");
+              return;
+            }
+            seen[field] = true;
+            var saved = Object.assign({}, item);
+            saved.text = text || field;
+            saved.field = field;
+            cleaned.push(saved);
+          }
+
+          table.options.fields = cleaned;
+          table.updateDesignViewFromOptions();
+          var templateId = table.templateId || (hiprintTemplate && hiprintTemplate.id);
+          if (templateId && window.hinnn && window.hinnn.event) {
+            window.hinnn.event.trigger("hiprintTemplateDataChanged_" + templateId, "修改表格字段字典");
+          }
+          refreshTableFieldsControl();
+          refreshStatus();
+          closeModal();
+          toast("字段字典已保存", "ok");
+        }
+      }]);
+    $("#modal").classList.add("field-dictionary-modal");
+
+    function showDictionaryError(message, index, kind) {
+      $("#fdError").textContent = message;
+      var row = $("#fdRows").children[index];
+      var input = row && row.querySelector("[data-fd-" + kind + "]");
+      if (input) input.focus();
+    }
+
+    function updateCounts() {
+      $("#fdCount").textContent = fields.length + " 个字段";
+      $$("#fdRows .fd-row").forEach(function (row) {
+        var field = row.dataset.field || "";
+        var used = field ? countTableColumnField(table, field) : 0;
+        row.querySelector(".fd-usage").textContent = used ? used + " 列使用" : "未使用";
+      });
+    }
+
+    function renderRows(focusIndex, kind) {
+      var list = $("#fdRows");
+      list.textContent = "";
+      if (!fields.length) {
+        var empty = document.createElement("div");
+        empty.className = "fd-empty";
+        empty.textContent = "暂无字段，可点击“添加字段”或从测试数据导入。";
+        list.appendChild(empty);
+      }
+      fields.forEach(function (item, index) {
+        var row = document.createElement("div");
+        row.className = "fd-row";
+        row.dataset.field = item.field;
+
+        var number = document.createElement("span");
+        number.className = "fd-number";
+        number.textContent = String(index + 1);
+
+        var titleInput = document.createElement("input");
+        titleInput.className = "fd-input";
+        titleInput.type = "text";
+        titleInput.value = item.text;
+        titleInput.placeholder = "例如：商品名称";
+        titleInput.setAttribute("aria-label", "第 " + (index + 1) + " 个字段显示名");
+        titleInput.dataset.fdText = "1";
+        titleInput.addEventListener("input", function () {
+          item.text = this.value;
+          $("#fdError").textContent = "";
+        });
+
+        var fieldInput = document.createElement("input");
+        fieldInput.className = "fd-input";
+        fieldInput.type = "text";
+        fieldInput.value = item.field;
+        fieldInput.placeholder = "例如：name";
+        fieldInput.spellcheck = false;
+        fieldInput.setAttribute("aria-label", "第 " + (index + 1) + " 个字段名");
+        fieldInput.dataset.fdField = "1";
+        fieldInput.addEventListener("input", function () {
+          item.field = this.value;
+          row.dataset.field = this.value.trim();
+          $("#fdError").textContent = "";
+          updateCounts();
+        });
+
+        var usage = document.createElement("span");
+        usage.className = "fd-usage";
+
+        var actions = document.createElement("div");
+        actions.className = "fd-actions";
+        ["up", "down", "delete"].forEach(function (action) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "fd-action" + (action === "delete" ? " danger" : "");
+          button.textContent = action === "up" ? "↑" : action === "down" ? "↓" : "删除";
+          button.title = action === "up" ? "上移" : action === "down" ? "下移" : "删除字段";
+          button.disabled = action === "up" && index === 0 || action === "down" && index === fields.length - 1;
+          button.addEventListener("click", function () {
+            if (action === "delete") fields.splice(index, 1);
+            else {
+              var target = index + (action === "up" ? -1 : 1);
+              if (target < 0 || target >= fields.length) return;
+              var moved = fields.splice(index, 1)[0];
+              fields.splice(target, 0, moved);
+            }
+            $("#fdError").textContent = "";
+            renderRows();
+          });
+          actions.appendChild(button);
+        });
+
+        row.appendChild(number);
+        row.appendChild(titleInput);
+        row.appendChild(fieldInput);
+        row.appendChild(usage);
+        row.appendChild(actions);
+        list.appendChild(row);
+      });
+      $("#fdError").textContent = "";
+      updateCounts();
+      if (focusIndex != null) {
+        var targetRow = list.children[focusIndex];
+        var input = targetRow && targetRow.querySelector("[data-fd-" + (kind || "text") + "]");
+        if (input) { input.focus(); input.select(); }
+      }
+    }
+
+    $("#fdAdd").addEventListener("click", function () {
+      fields.push({ text: "", field: "" });
+      renderRows(fields.length - 1, "text");
+    });
+    $("#fdImportData").addEventListener("click", function () {
+      var selectedArray = false;
+      try {
+        var data = JSON.parse($("#dataEditor").value || "{}");
+        selectedArray = Array.isArray(getValueAtPath(data, dataSelectedPath));
+      } catch (e) {}
+      if (!selectedArray) {
+        closeModal();
+        showSideTab("data");
+        toast("请先在数据页签选择数组字段，再回到表格字段字典点击“导入字典”", "err");
+        return;
+      }
+      closeModal();
+      importDictionaryFromData(table);
+    });
+    renderRows();
+    var firstInput = $("#fdRows input");
+    if (firstInput) firstInput.focus();
+  }
+
   function refreshFieldSuggestions() {
     ensureFieldDatalists();
     fillFieldDatalist(fieldDatalists.text, dataFieldChoices.text);
@@ -325,6 +576,7 @@
       refreshColumnFieldControl();
       return;
     }
+    if (propertyFieldKind === "table") refreshTableFieldsControl();
 
     var fieldInput = findOptionControl("字段名");
     if (!fieldInput || fieldInput.tagName !== "INPUT") return;
@@ -491,9 +743,13 @@
     if (hiprintTemplate.editingPanel !== found.panel) hiprintTemplate.selectPanel(found.index);
     var el = found.element;
     var target = el.designTarget[0];
-    ["mousedown", "mouseup", "click"].forEach(function (t) {
-      target.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
-    });
+    if (el.printElementType && el.printElementType.type === "table" && window.hinnn && window.hinnn.event) {
+      window.hinnn.event.trigger(el.getPrintElementSelectEventKey(), { printElement: el });
+    } else {
+      ["mousedown", "mouseup", "click"].forEach(function (t) {
+        target.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
+      });
+    }
     treeSelectedId = id;
     treeSelectedColumnKey = null;
     highlightTree();
@@ -506,7 +762,20 @@
     if (!item) { toast("未找到该表格列", "err"); return; }
     treeSelectedColumnKey = item.key;
     highlightTree();
-    item.cell.click();
+    var rect = item.cell.getBoundingClientRect();
+    var clientX = rect.left + rect.width / 2;
+    var clientY = rect.top + rect.height / 2;
+    ["mousedown", "mouseup", "click"].forEach(function (type) {
+      item.cell.dispatchEvent(new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 0,
+        buttons: type === "mousedown" ? 1 : 0,
+        clientX: clientX,
+        clientY: clientY
+      }));
+    });
     var tabs = $$("#PrintElementOptionSetting .prop-tab-item");
     for (var i = 0; i < tabs.length; i++) {
       if (tabs[i].textContent.trim() === "列") {
@@ -573,6 +842,8 @@
 
   // ---------- 数据树（迁移 FastReport Data 面板） ----------
   var dataSelectedPath = null;
+  var dataDTO = {};
+  var DTO_TYPES = ["string", "integer", "number", "boolean", "date", "datetime", "object", "array"];
   var SAMPLE_DATA = {
     title: "HiPrint 出货单",
     orderNo: "SO-20261124-001",
@@ -587,24 +858,112 @@
     remark: "请验收后签收，七日内可退换。"
   };
 
+  function parseDataDTO() {
+    try {
+      var dto = JSON.parse($("#dataDtoEditor").value || "{}");
+      if (!dto || typeof dto !== "object" || Array.isArray(dto)) throw new Error("DTO 必须是 JSON 对象");
+      return { data: dto, error: "" };
+    } catch (e) {
+      return { data: {}, error: e.message };
+    }
+  }
+
+  function normalizeDTOType(type) {
+    var value = String(type || "").trim().toLowerCase();
+    return DTO_TYPES.indexOf(value) >= 0 ? value : "";
+  }
+
+  function countDTODefinitions(dto) {
+    var count = 0;
+    function walk(fields) {
+      if (!fields || typeof fields !== "object" || Array.isArray(fields)) return;
+      Object.keys(fields).forEach(function (key) {
+        var item = fields[key];
+        if (!item || typeof item !== "object" || Array.isArray(item)) return;
+        count++;
+        walk(item.fields);
+      });
+    }
+    walk(dto);
+    return count;
+  }
+
+  function updateDTOStatus(result) {
+    var status = $("#dataDtoStatus");
+    if (!status) return;
+    if (result.error) {
+      status.className = "dto-status err";
+      status.textContent = "DTO 错误：" + result.error;
+      return;
+    }
+    var count = countDTODefinitions(result.data);
+    status.className = "dto-status" + (count ? " ok" : "");
+    status.textContent = count ? "已配置 " + count + " 个字段定义" : "未配置，显示名将使用字段名";
+  }
+
+  function dtoChild(dtoEntry, key) {
+    if (!dtoEntry || typeof dtoEntry !== "object") return null;
+    if (dtoEntry.fields && typeof dtoEntry.fields === "object" && Object.prototype.hasOwnProperty.call(dtoEntry.fields, key)) {
+      return dtoEntry.fields[key];
+    }
+    if (Object.prototype.hasOwnProperty.call(dtoEntry, key)) return dtoEntry[key];
+    return null;
+  }
+
+  function dtoEntryAtPath(dto, path) {
+    if (!path) return dto;
+    var current = dto;
+    var parts = path.split(".");
+    for (var i = 0; i < parts.length; i++) {
+      if (!current || typeof current !== "object") return null;
+      if (current.fields && Object.prototype.hasOwnProperty.call(current.fields, parts[i])) current = current.fields[parts[i]];
+      else if (Object.prototype.hasOwnProperty.call(current, parts[i])) current = current[parts[i]];
+      else return null;
+    }
+    return current;
+  }
+
+  function appendDTOType(node, dtoEntry) {
+    if (!dtoEntry || typeof dtoEntry !== "object") return;
+    var type = normalizeDTOType(dtoEntry.type);
+    if (!type) return;
+    var badge = document.createElement("span");
+    badge.className = "t-type";
+    badge.textContent = type;
+    node.appendChild(badge);
+  }
+
   function buildDataTree() {
     var box = $("#dataTree");
     if (!box) return;
+    var dtoResult = parseDataDTO();
+    dataDTO = dtoResult.data;
+    updateDTOStatus(dtoResult);
     var data;
     try { data = JSON.parse($("#dataEditor").value || "{}"); }
-    catch (e) { box.innerHTML = '<div class="empty">JSON 不合法，请在下方编辑器修正</div>'; return; }
+    catch (e) {
+      dataFieldChoices = { text: [], arrays: [], arrayFields: Object.create(null), rows: [] };
+      box.innerHTML = '<div class="empty">JSON 不合法，请在下方编辑器修正</div>';
+      refreshFieldSuggestions();
+      return;
+    }
     dataFieldChoices = collectDataFieldChoices(data);
     refreshFieldSuggestions();
     var q = ($("#dataSearch").value || "").trim().toLowerCase();
     box.innerHTML = "";
     var ul = document.createElement("ul");
-    var rootLi = dataNode(data, "", "根", q);
+    var rootLi = dataNode(data, "", "根", q, dataDTO);
     if (rootLi) ul.appendChild(rootLi);
     else ul.innerHTML = '<li class="empty">无匹配字段</li>';
     box.appendChild(ul);
   }
 
-  function dataNode(val, path, key, q) {
+  function dataNode(val, path, key, q, dtoEntry, suppressMeta) {
+    var schema = dtoEntry && typeof dtoEntry === "object" && !Array.isArray(dtoEntry) ? dtoEntry : null;
+    var meta = suppressMeta ? null : schema;
+    var displayName = meta && typeof meta.displayName === "string" ? meta.displayName.trim() : "";
+    var label = displayName || key;
+    var searchText = (label + " " + key + " " + path).toLowerCase();
     var isBranch = val !== null && typeof val === "object";
     var li = document.createElement("li");
     var node;
@@ -615,11 +974,20 @@
       var childUl = document.createElement("ul");
       var matched = 0;
       entries.forEach(function (en) {
-        var cli = dataNode(en[1], path ? path + "." + en[0] : en[0], en[0], q);
+        var childDTO = Array.isArray(val) ? schema : dtoChild(schema, en[0]);
+        var cli = dataNode(en[1], path ? path + "." + en[0] : en[0], en[0], q, childDTO, Array.isArray(val));
         if (cli) { childUl.appendChild(cli); matched++; }
       });
-      if (q && !matched && key.toLowerCase().indexOf(q) < 0) return null;
-      node = treeNode(Array.isArray(val) ? "[]" : "{}", key + (Array.isArray(val) ? " (" + val.length + ")" : " (" + entries.length + ")"), false);
+      if (q && !matched && searchText.indexOf(q) < 0) return null;
+      var countText = Array.isArray(val) ? " (" + val.length + ")" : " (" + entries.length + ")";
+      node = treeNode(Array.isArray(val) ? "[]" : "{}", label + countText, false);
+      if (displayName && displayName !== key && key) {
+        var field = document.createElement("span");
+        field.className = "t-field";
+        field.textContent = "[" + key + "]";
+        node.appendChild(field);
+      }
+      appendDTOType(node, meta);
       node.querySelector(".caret").addEventListener("click", function (ev) {
         ev.stopPropagation();
         li.classList.toggle("collapsed");
@@ -628,15 +996,23 @@
       li.appendChild(childUl);
     } else {
       var preview = JSON.stringify(val);
-      if (q && key.toLowerCase().indexOf(q) < 0 && String(preview).toLowerCase().indexOf(q) < 0) return null;
-      node = treeNode(typeof val === "number" ? "#" : (typeof val === "boolean" ? "✓" : "abc"), key, true);
+      if (q && searchText.indexOf(q) < 0 && String(preview).toLowerCase().indexOf(q) < 0) return null;
+      node = treeNode(typeof val === "number" ? "#" : (typeof val === "boolean" ? "✓" : "abc"), label, true);
+      if (displayName && displayName !== key && key) {
+        var scalarField = document.createElement("span");
+        scalarField.className = "t-field";
+        scalarField.textContent = "[" + key + "]";
+        node.appendChild(scalarField);
+      }
       var v = document.createElement("span");
       v.className = "t-val";
       v.textContent = preview;
       node.appendChild(v);
+      appendDTOType(node, meta);
       li.appendChild(node);
     }
     node.dataset.path = path;
+    node.title = path || "根";
     if (path === dataSelectedPath) node.classList.add("selected");
     node.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -646,6 +1022,229 @@
       });
     });
     return li;
+  }
+
+  function getValueAtPath(obj, path) {
+    if (!path) return obj;
+    var current = obj;
+    var parts = path.split(".");
+    for (var i = 0; i < parts.length; i++) {
+      if (current == null) return undefined;
+      current = current[parts[i]];
+    }
+    return current;
+  }
+
+  function showSideTab(name) {
+    var tab = $$(".side-tab").filter(function (item) { return item.dataset.tab === name; })[0];
+    if (tab) tab.click();
+  }
+
+  function tableElementLabel(table) {
+    var options = table.options || {};
+    var label = String(options.title || options.field || "未命名表格");
+    return options.field ? label + " [" + options.field + "]" : label;
+  }
+
+  function collectDTOImportFields(fields, prefix, items) {
+    if (!fields || typeof fields !== "object" || Array.isArray(fields)) return;
+    Object.keys(fields).forEach(function (key) {
+      var meta = fields[key];
+      if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
+      var field = prefix ? prefix + "." + key : key;
+      var item = {
+        field: field,
+        text: String(meta.displayName || "").trim() || field,
+        type: normalizeDTOType(meta.type),
+        actual: false,
+        dto: true
+      };
+      items.push(item);
+      collectDTOImportFields(meta.fields, field, items);
+    });
+  }
+
+  function collectImportCandidates(value, dtoEntry) {
+    var actualFields = [];
+    value.forEach(function (row) { collectRowFields(row, "", actualFields); });
+    var actualMap = Object.create(null);
+    var candidates = actualFields.map(function (field) {
+      var item = { field: field, text: "", type: "", actual: true, dto: false };
+      actualMap[field] = item;
+      return item;
+    });
+    var dtoItems = [];
+    collectDTOImportFields(dtoEntry && dtoEntry.fields, "", dtoItems);
+    dtoItems.forEach(function (item) {
+      if (actualMap[item.field]) {
+        actualMap[item.field].text = item.text;
+        actualMap[item.field].type = item.type;
+        actualMap[item.field].dto = true;
+      } else {
+        candidates.push(item);
+      }
+    });
+    return candidates;
+  }
+
+  function importDictionaryFromData(table) {
+    if (!hiprintTemplate || !table) { toast("请先选择目标表格", "err"); return; }
+    if (dataSelectedPath === null) { toast("请先在数据树中选择数组字段", "err"); return; }
+    var data;
+    try { data = JSON.parse($("#dataEditor").value || "{}"); }
+    catch (e) { toast("测试数据不是合法 JSON", "err"); return; }
+    var value = getValueAtPath(data, dataSelectedPath);
+    if (!Array.isArray(value)) { toast("请选择数组字段后再导入", "err"); return; }
+    var dtoResult = parseDataDTO();
+    dataDTO = dtoResult.data;
+    var candidates = collectImportCandidates(value, dtoEntryAtPath(dataDTO, dataSelectedPath));
+    if (!candidates.length) { toast("选中数组没有可导入的字段", "err"); return; }
+    openDictionaryImportPreview(table, dataSelectedPath, candidates, false);
+  }
+
+  function openDictionaryImportPreview(table, path, candidates, setField) {
+    var existingFields = getTableFields(table).map(function (item) {
+      return Object.assign({}, item, { field: String(item.field || ""), text: String(item.text || item.field || "") });
+    });
+    var existingMap = Object.create(null);
+    existingFields.forEach(function (item) { existingMap[item.field] = item; });
+    var columnTitles = Object.create(null);
+    try {
+      getTableColumns(table).forEach(function (item) {
+        var field = String(item.column.field || "");
+        if (field && !columnTitles[field]) columnTitles[field] = String(item.column.title || field);
+      });
+    } catch (e) {}
+    var rows = candidates.map(function (candidate) {
+      var existing = existingMap[candidate.field];
+      var dtoText = candidate.text || "";
+      var text = existing ? existing.text : (dtoText || columnTitles[candidate.field] || candidate.field);
+      var state = "已存在";
+      var stateClass = "";
+      if (!existing) {
+        state = candidate.actual ? "新增" : "当前数据无值";
+        stateClass = "new";
+      } else if (dtoText && dtoText !== existing.text) {
+        state = "显示名不同";
+        stateClass = "changed";
+      }
+      return {
+        field: candidate.field,
+        text: text,
+        dtoText: dtoText,
+        type: candidate.type || String(existing && existing.type || ""),
+        existing: !!existing,
+        state: state,
+        stateClass: stateClass
+      };
+    });
+    var added = rows.filter(function (row) { return !row.existing; }).length;
+    var existingCount = rows.length - added;
+    var hasSync = rows.some(function (row) { return row.existing && row.dtoText && row.dtoText !== row.text; });
+    openModal("导入字段字典",
+      '<div class="di-summary" id="diSummary"></div>' +
+      '<label class="di-sync" id="diSyncWrap" style="display:none"><input type="checkbox" id="diSyncNames">用 DTO 显示名覆盖已有字段</label>' +
+      '<div class="di-table-wrap"><table class="di-table"><thead><tr><th>字段名</th><th>显示名</th><th>数据类型</th><th>状态</th></tr></thead><tbody id="diRows"></tbody></table></div>' +
+      '<div class="fd-error" id="diError"></div>',
+      [{ text: "取消" }, {
+        text: "确认导入", primary: true, onClick: function () {
+          var cleaned = existingFields.slice();
+          var updated = 0;
+          var addedCount = 0;
+          for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var input = $('#diRows tr[data-row-index="' + i + '"] .di-name');
+            var field = row.field;
+            var text = String(input.value || "").trim() || field;
+            if (!/^[A-Za-z0-9_$.\-\u4e00-\u9fa5]+$/.test(field)) {
+              $("#diError").textContent = "字段名不合法：" + field;
+              input.focus();
+              return;
+            }
+            if (/[<>]/.test(text)) {
+              $("#diError").textContent = "显示名不能包含尖括号：" + field;
+              input.focus();
+              return;
+            }
+            var index = -1;
+            for (var j = 0; j < cleaned.length; j++) {
+              if (cleaned[j].field === field) { index = j; break; }
+            }
+            if (index >= 0) {
+              var before = cleaned[index];
+              var next = Object.assign({}, before, { field: field, text: text });
+              if (row.type) next.type = row.type;
+              if (before.text !== next.text || String(before.type || "") !== String(next.type || "")) updated++;
+              cleaned[index] = next;
+            } else {
+              var item = { field: field, text: text };
+              if (row.type) item.type = row.type;
+              cleaned.push(item);
+              addedCount++;
+            }
+          }
+          var fieldChanged = !!setField && String(table.options.field || "") !== path;
+          if (fieldChanged) {
+            table.options.field = path;
+            if (propertyTableElement === table) {
+              propertyTableField = path;
+              var fieldInput = findOptionControl("字段名");
+              if (fieldInput) fieldInput.value = path;
+            }
+          }
+          table.options.fields = cleaned;
+          table.updateDesignViewFromOptions();
+          var templateId = table.templateId || (hiprintTemplate && hiprintTemplate.id);
+          if (templateId && window.hinnn && window.hinnn.event) {
+            window.hinnn.event.trigger("hiprintTemplateDataChanged_" + templateId, "从数据页签导入字段字典");
+          }
+          refreshTableFieldsControl();
+          refreshStatus();
+          closeModal();
+          if (!addedCount && !updated && !fieldChanged) toast("字段字典无需更新");
+          else toast("字段字典已更新：新增 " + addedCount + "，更新 " + updated + (fieldChanged ? "，已绑定数据字段" : ""), "ok");
+        }
+      }]);
+    $("#modal").classList.add("di-modal");
+    $("#diSummary").textContent = "来源：" + path + "　目标：" + tableElementLabel(table) + "　新增 " + added + "　已有 " + existingCount;
+    var tbody = $("#diRows");
+    rows.forEach(function (row, index) {
+      var tr = document.createElement("tr");
+      tr.dataset.rowIndex = String(index);
+      var fieldTd = document.createElement("td");
+      var code = document.createElement("code");
+      code.textContent = row.field;
+      fieldTd.appendChild(code);
+      var nameTd = document.createElement("td");
+      var input = document.createElement("input");
+      input.className = "di-name";
+      input.value = row.text;
+      input.setAttribute("aria-label", row.field + " 的显示名");
+      nameTd.appendChild(input);
+      var typeTd = document.createElement("td");
+      typeTd.className = "di-type";
+      typeTd.textContent = row.type || "—";
+      var stateTd = document.createElement("td");
+      var state = document.createElement("span");
+      state.className = "di-state" + (row.stateClass ? " " + row.stateClass : "");
+      state.textContent = row.state;
+      stateTd.appendChild(state);
+      tr.appendChild(fieldTd);
+      tr.appendChild(nameTd);
+      tr.appendChild(typeTd);
+      tr.appendChild(stateTd);
+      tbody.appendChild(tr);
+    });
+    if (hasSync) {
+      $("#diSyncWrap").style.display = "flex";
+      $("#diSyncNames").addEventListener("change", function () {
+        if (!this.checked) return;
+        rows.forEach(function (row, index) {
+          if (!row.existing || !row.dtoText) return;
+          $('#diRows tr[data-row-index="' + index + '"] .di-name').value = row.dtoText;
+        });
+      });
+    }
   }
 
   function setByPath(obj, path, value) {
@@ -748,7 +1347,7 @@
         var element = event && event.printElement;
         propertyFieldKind = element && element.printElementType && element.printElementType.type === "table" ? "table" : "text";
         propertyColumnMode = !!(event && event.customOptionsInput && event.customOptionsInput.length);
-        propertyTableElement = propertyColumnMode ? element : null;
+        propertyTableElement = propertyFieldKind === "table" ? element : null;
         propertyColumn = propertyColumnMode && event.customOptionsInput[0] ? event.customOptionsInput[0].options : null;
         if (propertyFieldKind === "table" && element.options) propertyTableField = String(element.options.field || "");
         if (element) treeSelectedId = element.id;
@@ -763,17 +1362,39 @@
             }
           }
         }
+        refreshFieldSuggestions();
         highlightTree();
       };
       window.hinnn.event.on(propertySelectionKey, propertySelectionHandler);
     }
     hiprintTemplate.design("#hiprint-printTemplate");
+    bindTableSelection();
     // 暴露实例，便于二次集成与控制台调试（官方 demo 同样暴露 hiprintTemplate）
     window.hiprintTemplate = hiprintTemplate;
     currentScale = 1;
     $("#zoomSelect").value = "1";
     $("#stZoom").textContent = "100%";
     refreshStatus();
+  }
+
+  function bindTableSelection() {
+    if (!window.hinnn || !window.hinnn.event) return;
+    var container = $("#hiprint-printTemplate");
+    if (tableSelectionHandler) container.removeEventListener("click", tableSelectionHandler, true);
+    tableSelectionHandler = function (event) {
+      var tableTarget = event.target.closest && event.target.closest(".hiprint-printElement-table.design");
+      if (!tableTarget) return;
+      if (window.$(event.target).closest("thead td, .resizebtn, .del-btn, .hiprint-printElement-table-handle, input, textarea, select").length) return;
+      var element = null;
+      (hiprintTemplate.printPanels || []).some(function (panel) {
+        element = (panel.printElements || []).filter(function (item) {
+          return item.designTarget && item.designTarget[0] === tableTarget;
+        })[0];
+        return !!element;
+      });
+      if (element) window.hinnn.event.trigger(element.getPrintElementSelectEventKey(), { printElement: element });
+    };
+    container.addEventListener("click", tableSelectionHandler, true);
   }
 
   // ---------- 连接本地打印服务 ----------
@@ -1430,6 +2051,10 @@
     $("#dataSearch").addEventListener("input", buildDataTree);
     var dataTimer = null;
     $("#dataEditor").addEventListener("input", function () {
+      clearTimeout(dataTimer);
+      dataTimer = setTimeout(buildDataTree, 300);
+    });
+    $("#dataDtoEditor").addEventListener("input", function () {
       clearTimeout(dataTimer);
       dataTimer = setTimeout(buildDataTree, 300);
     });
